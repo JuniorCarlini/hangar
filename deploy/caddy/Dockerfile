@@ -14,7 +14,7 @@
 # Caddy, update both digests to the new tag's digest and the module versions
 # below; to add a DNS provider, add a --with line with its pinned caddy-dns
 # module and list the provider in edge.DNSProviders.
-FROM caddy:2.11-builder-alpine@sha256:a0fde94c08a09fc31a8f2aeb42d0c2003807a325f04efeb98fa6cc89e25682e0 AS builder
+FROM caddy:2.11-builder-alpine@sha256:86e132d1d6db8850352b2dbc15f82a4cb25363ac305ee41e11405873e5931f37 AS builder
 # The Caddy release and the Go modules with fixes newer than that release
 # are named here, so the edge does not wait for the next official image.
 RUN xcaddy build v2.11.7 \
