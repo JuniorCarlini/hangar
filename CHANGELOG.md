@@ -12,6 +12,15 @@ servidor pelo botão **Atualização** do painel.
 
 ## [Não lançado]
 
+### Corrigido
+
+- **Domínio novo sem certificado por meia hora**: se o cliente abria o site
+  antes de criar o registro A (comum com a nuvem laranja do Cloudflare), o
+  servidor guardava "não existe" por até 30 minutos e recusava o
+  certificado com `dns_mismatch`; o site dava erro 525 nesse tempo. O
+  endereço agora é perguntado direto aos nameservers do domínio, como já
+  era o TXT de posse, e o certificado sai assim que o registro existe.
+
 ## [0.5.42] - 2026-11-23
 
 ### Alterado

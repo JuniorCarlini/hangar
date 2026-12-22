@@ -153,7 +153,12 @@ subdomínio novo leva alguns segundos a mais (emissão do certificado).
    só para endereços do Cloudflare (**via Cloudflare**, nuvem laranja; lista
    oficial em `internal/edge/cloudflare.go`). Qualquer outra resposta, ou
    uma mistura, → nega (`dns_mismatch`) sem perguntar à aplicação. O caminho
-   fica gravado na decisão e aparece na tela.
+   fica gravado na decisão e aparece na tela. O endereço também é perguntado
+   direto aos nameservers da zona (mesmo motivo do TXT, no item 6: sem isso,
+   quem abre o site antes de criar o registro A fica 30 min em
+   `dns_mismatch`, e o Cloudflare mostra 525). Só uma resposta com endereços
+   vale; um CNAME para outra zona, ou nameserver mudo, cai no resolvedor do
+   sistema, que segue a cadeia.
 6. **TXT de posse** (opcional, por serviço): com "Exigir o TXT de posse"
    ligado, um domínio **novo** só passa se `_hangar.<domínio>` tiver o código
    `"hg-" + hex(HMAC-SHA256(segredo, "txt|" + domínio))[:12]`. O segredo é o

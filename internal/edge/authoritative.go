@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -99,13 +100,78 @@ func zoneServers(ctx context.Context, zone string) ([]string, error) {
 func askServer(ctx context.Context, server, name string) ([]string, error) {
 	ctx, cancel := context.WithTimeout(ctx, authoritativeTimeout)
 	defer cancel()
-	r := &net.Resolver{
+	// The trailing dot makes the name absolute: no search domains.
+	return directResolver(server).LookupTXT(ctx, strings.TrimSuffix(name, ".")+".")
+}
+
+// freshIP resolves a hostname on the zone's own nameservers, for the same
+// reason as freshTXT: a customer who opens the site before creating the A
+// record leaves the resolver holding "no such record" for the zone's
+// negative TTL, and the certificate is refused as dns_mismatch all that
+// time. Only an answer with addresses is taken from the nameservers: a
+// CNAME to another zone comes back from them without the final address, so
+// "not found" there is not final, and the system resolver (which follows
+// the chain) answers instead, as before.
+type freshIP struct {
+	// system is the fallback: the machine's resolver.
+	system func(ctx context.Context, host string) ([]netip.Addr, error)
+	// servers lists "ip:53" addresses of the nameservers of zone.
+	servers func(ctx context.Context, zone string) ([]string, error)
+	// ask sends the A and AAAA questions to one server.
+	ask func(ctx context.Context, server, host string) ([]netip.Addr, error)
+}
+
+func newFreshIP() *freshIP {
+	return &freshIP{
+		system: func(ctx context.Context, host string) ([]netip.Addr, error) {
+			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		},
+		servers: zoneServers,
+		ask:     askServerIP,
+	}
+}
+
+// Lookup returns the addresses of host: the nameservers' answer when they
+// give one, the system resolver's otherwise.
+func (f *freshIP) Lookup(ctx context.Context, host string) ([]netip.Addr, error) {
+	zone, err := publicsuffix.EffectiveTLDPlusOne(strings.TrimSuffix(host, "."))
+	if err != nil {
+		return f.system(ctx, host)
+	}
+	servers, err := f.servers(ctx, zone)
+	if err != nil {
+		return f.system(ctx, host)
+	}
+	for _, s := range servers {
+		ips, err := f.ask(ctx, s, host)
+		if err == nil && len(ips) > 0 {
+			return ips, nil
+		}
+		if isNotFound(err) {
+			// The zone has no address for the name itself (a CNAME out of
+			// the zone, or truly nothing): the other server says the same.
+			break
+		}
+	}
+	return f.system(ctx, host)
+}
+
+// askServerIP sends the address questions straight to server; like
+// askServer, a referral is reported as an error.
+func askServerIP(ctx context.Context, server, host string) ([]netip.Addr, error) {
+	ctx, cancel := context.WithTimeout(ctx, authoritativeTimeout)
+	defer cancel()
+	return directResolver(server).LookupNetIP(ctx, "ip", strings.TrimSuffix(host, ".")+".")
+}
+
+// directResolver sends every question to server, bypassing the system's
+// resolver and its cache.
+func directResolver(server string) *net.Resolver {
+	return &net.Resolver{
 		PreferGo: true,
 		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
 			var d net.Dialer
 			return d.DialContext(ctx, network, server)
 		},
 	}
-	// The trailing dot makes the name absolute: no search domains.
-	return r.LookupTXT(ctx, strings.TrimSuffix(name, ".")+".")
 }
