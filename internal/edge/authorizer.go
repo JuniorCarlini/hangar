@@ -88,7 +88,8 @@ type Authorizer struct {
 	MaxNewPerHour int
 	// PublicIPs, when set, requires the hostname to resolve to one of them.
 	PublicIPs []netip.Addr
-	// LookupIP resolves a hostname (replaceable in tests).
+	// LookupIP resolves a hostname on the zone's nameservers, past any
+	// cached "no such record" (replaceable in tests).
 	LookupIP func(ctx context.Context, host string) ([]netip.Addr, error)
 	// LookupTXT reads TXT records from the zone's nameservers, past any
 	// cached "no such name" (replaceable in tests).
@@ -115,11 +116,9 @@ func NewAuthorizer(db *sql.DB, box *secrets.Box, resolver AppResolver) *Authoriz
 		http:          &http.Client{Timeout: appTimeout, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 		now:           time.Now,
 		MaxNewPerHour: 30,
-		LookupIP: func(ctx context.Context, host string) ([]netip.Addr, error) {
-			return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-		},
-		LookupTXT: newFreshTXT().Lookup,
-		cache:     newDecisionCache(maxCached),
+		LookupIP:      newFreshIP().Lookup,
+		LookupTXT:     newFreshTXT().Lookup,
+		cache:         newDecisionCache(maxCached),
 	}
 }
 
